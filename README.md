@@ -75,6 +75,14 @@ cd backend && python -m pytest -q
 5. Agent 轮询 `GET /api/v1/operations/{id}` 得到结果。Agent 调用任何 `/ui/*` 接口都返回 `CHANNEL_NOT_ALLOWED`。
 6. 可选的**确认执行器**路径：签发 Agent 令牌时会同时得到绑定的执行器令牌（`lt_x_*`，仅 `confirm/otp`，同一授权、一起过期、一起撤销），交给 Agent 侧独立的执行器程序；LLM 调用确认工具时 interrupt，执行器弹出确认框，用户手动确认（必要时输入 OTP）后调用 `/api/exec/operations/{id}/verify-otp|confirm|reject`，返回已按 Agent 视图裁剪，可直接写回上下文。执行器令牌只能访问 `/api/exec`，Agent 令牌与用户会话也不能访问 `/api/exec`。详见接口文档第 12 节。
 
+7. **一键授权**（可选，免复制粘贴；需执行器实现该流程）：执行器发起 → 澜台 `/authorize` 页登录并同意 → 执行器后台用一次性授权码（PKCE + 客户端密钥）换取令牌对。默认关闭，启用只需配置一次密钥（原文只放执行器的环境变量，澜台只配哈希）：
+
+```bash
+python -c "import secrets,hashlib; s=secrets.token_urlsafe(32); print('执行器密钥:', s); print('CONNECT_CLIENT_SECRET_SHA256=' + hashlib.sha256(s.encode()).hexdigest())"
+```
+
+   回调地址默认 `http://127.0.0.1:8200/ui/authorize/callback`，不同则设 `CONNECT_REDIRECT_URI`。新增表 `auth_codes` 会在重启时自动创建，无需重建库。协议见接口文档 12.2。
+
 curl 示例：
 
 ```bash
