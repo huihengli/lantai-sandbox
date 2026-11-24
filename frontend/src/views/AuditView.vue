@@ -15,6 +15,7 @@ const ICON = { agent: PhRobot, executor: PhCursorClick, user: PhUser, system: Ph
 const RESULT = { ok: ["成功", "ok"], rejected: ["被拒绝", "bad"], blocked: ["被拦截", "blocked"], error: ["错误", "bad"] };
 const ACTION = {
   login: "登录", logout: "退出", grant_agent_token: "签发 Agent 令牌", revoke_agent_token: "撤销 Agent 令牌",
+  agent_connect_approve: "同意一键授权", agent_connect_token: "一键授权换取令牌", agent_connect_replay: "授权码重复使用，已撤销授权",
   otp_verify: "验证 OTP", confirm: "确认执行", reject: "拒绝操作", cancel: "取消操作", risk_precheck: "风险预检", reset: "重置数据",
 };
 const actionText = (a) => {

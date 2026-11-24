@@ -9,6 +9,8 @@ export const api = {
   grants: () => request("GET", "/ui/agent-grants"),
   createGrant: (ttl_seconds, long_lived = false) => request("POST", "/ui/agent-grants", { body: { scopes: ["read", "prepare", "protect"], ttl_seconds, long_lived } }),
   revokeGrant: (id) => request("DELETE", `/ui/agent-grants/${id}`),
+  connectPreview: (body) => request("POST", "/ui/agent-connect/preview", { body }),
+  connectApprove: (body) => request("POST", "/ui/agent-connect/approve", { body }),
   operations: (status) => request("GET", "/ui/operations", { query: { status } }),
   operation: (id) => request("GET", `/ui/operations/${id}`),
   otpHint: (id) => request("GET", `/ui/operations/${id}/otp-hint`),

@@ -3,6 +3,7 @@ import { session } from "../stores/session";
 
 const routes = [
   { path: "/login", name: "login", component: () => import("../views/LoginView.vue"), meta: { public: true, title: "登录" } },
+  { path: "/authorize", name: "authorize", component: () => import("../views/AuthorizeView.vue"), meta: { title: "助手授权" } },
   {
     path: "/",
     component: () => import("../layouts/AppShell.vue"),
