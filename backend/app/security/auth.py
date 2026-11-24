@@ -81,7 +81,7 @@ def burn_password_check(password: str) -> None:
     verify_password(password, _DUMMY)
 
 
-def _hash_token(token: str) -> str:
+def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
@@ -91,12 +91,44 @@ def issue_token(db: Session, kind: str, user_id: str, scopes: list[str], ttl_sec
     plain = prefix + secrets.token_urlsafe(24)
     now = clock.now()
     row = AuthToken(
-        id=new_id(id_prefix), token_hash=_hash_token(plain),
+        id=new_id(id_prefix), token_hash=hash_token(plain),
         kind=kind, user_id=user_id, scopes=",".join(scopes), issued_by=issued_by,
         expires_at=now + timedelta(seconds=ttl_seconds), created_at=now,
     )
     db.add(row)
     return plain, row
+
+
+def grant_ttl(ttl_seconds: int | None, long_lived: bool) -> int:
+    if long_lived:
+        return min(ttl_seconds or config.AGENT_TOKEN_LONG_TTL_SECONDS, config.AGENT_TOKEN_LONG_TTL_SECONDS)
+    return min(ttl_seconds or config.AGENT_TOKEN_TTL_SECONDS, config.AGENT_TOKEN_MAX_TTL_SECONDS)
+
+
+def issue_grant(db: Session, user_id: str, scopes: list[str], ttl: int, issued_by: str,
+                with_executor: bool = True) -> dict:
+    """签发一次授权：Agent 令牌 +（可选）绑定的执行器令牌。返回值含明文，只能在签发响应中出现一次。"""
+    token, row = issue_token(db, "agent_token", user_id, scopes, ttl, issued_by=issued_by)
+    out = {"grant_id": row.id, "agent_token": token, "scopes": scopes, "expires_at": clock.iso(row.expires_at)}
+    if with_executor:
+        # 执行器令牌挂在同一授权下（issued_by=授权编号），有效期一致；只能调用 /api/exec，须由执行器程序保管
+        ex_token, ex_row = issue_token(db, "executor_token", user_id,
+                                       sorted(EXECUTOR_ALLOWED_SCOPES), ttl, issued_by=row.id)
+        ex_row.expires_at = row.expires_at
+        out.update(executor_token=ex_token, executor_scopes=sorted(EXECUTOR_ALLOWED_SCOPES))
+    return out
+
+
+def revoke_grant(db: Session, user_id: str, grant_id: str) -> None:
+    """撤销授权：Agent 令牌与绑定的执行器令牌一起失效。"""
+    row = db.get(AuthToken, grant_id)
+    if row is None or row.user_id != user_id or row.kind != "agent_token":
+        raise LantaiError("RESOURCE_NOT_OWNED", "授权不存在")
+    now = clock.now()
+    row.revoked_at = row.revoked_at or now
+    for ex in db.scalars(select(AuthToken).where(AuthToken.user_id == user_id, AuthToken.kind == "executor_token",
+                                                 AuthToken.issued_by == grant_id)):
+        ex.revoked_at = ex.revoked_at or now  # 绑定的执行器令牌一起撤销
 
 
 def _deny(db: Session, request: Request, code: str, message: str, user_id: str | None = None,
@@ -117,7 +149,7 @@ def require(scope: str | None = None, ui_only: bool = False, executor_only: bool
         header = request.headers.get("authorization", "")
         if not header.lower().startswith("bearer "):
             raise _deny(db, request, "AUTH_INVALID", "缺少或无效的 Authorization 令牌", actor="unknown")
-        row = db.scalar(select(AuthToken).where(AuthToken.token_hash == _hash_token(header[7:].strip())))
+        row = db.scalar(select(AuthToken).where(AuthToken.token_hash == hash_token(header[7:].strip())))
         if row is None:
             raise _deny(db, request, "AUTH_INVALID", "令牌无效", actor="unknown")
         actor = _ACTOR.get(row.kind, "user")
