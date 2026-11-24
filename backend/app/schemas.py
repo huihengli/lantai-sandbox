@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class AgentContext(BaseModel):
@@ -49,6 +49,30 @@ class GrantIn(BaseModel):
     ttl_seconds: int | None = Field(None, gt=0)
     long_lived: bool = False  # 长期凭证：默认与上限改为 AGENT_TOKEN_LONG_TTL_SECONDS，须用户显式选择
     with_executor: bool = True  # 同时签发绑定的确认执行器令牌（同一授权、同一有效期、一起撤销）
+
+
+class ConnectRequestIn(BaseModel):
+    """一键授权请求（由执行器发起，经浏览器带到授权页）；scope 固定，不接受请求方指定。"""
+    model_config = ConfigDict(extra="forbid")
+    client_id: str = Field(max_length=40)
+    redirect_uri: str = Field(max_length=200)
+    state: str = Field(pattern=r"^[A-Za-z0-9_-]{16,128}$")
+    code_challenge: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
+    code_challenge_method: Literal["S256"]
+
+
+class ConnectApproveIn(ConnectRequestIn):
+    ttl_seconds: int | None = Field(None, gt=0)
+    long_lived: bool = False
+
+
+class ConnectTokenIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: str = Field(max_length=40)
+    client_secret: str = Field(max_length=200)
+    redirect_uri: str = Field(max_length=200)
+    code: str = Field(max_length=100)
+    code_verifier: str = Field(pattern=r"^[A-Za-z0-9._~-]{43,128}$")
 
 
 class OtpIn(BaseModel):

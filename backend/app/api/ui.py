@@ -9,10 +9,10 @@ from app.api.common import ok
 from app.db import get_db
 from app.errors import LantaiError
 from app.models import AuditLog, AuthToken, User
-from app.schemas import GrantIn, LoginIn, OtpIn, RiskAnswersIn
+from app.schemas import ConnectApproveIn, ConnectRequestIn, GrantIn, LoginIn, OtpIn, RiskAnswersIn
 from app.security import auth, ratelimit
 from app.security.auth import Principal, make_ctx, require
-from app.services import audit, events, idempotency, operation, risk_profile
+from app.services import agent_connect, audit, events, idempotency, operation, risk_profile
 
 router = APIRouter(prefix="/ui", tags=["ui"])
 
@@ -81,21 +81,9 @@ def create_grant(body: GrantIn, request: Request, p: Principal = Depends(require
         bad = set(body.scopes) - auth.AGENT_ALLOWED_SCOPES
         if bad or not body.scopes:
             raise LantaiError("SCOPE_INSUFFICIENT", f"Agent 令牌只能包含 read/prepare/protect，拒绝: {sorted(bad)}")
-        if body.long_lived:
-            ttl = min(body.ttl_seconds or config.AGENT_TOKEN_LONG_TTL_SECONDS, config.AGENT_TOKEN_LONG_TTL_SECONDS)
-        else:
-            ttl = min(body.ttl_seconds or config.AGENT_TOKEN_TTL_SECONDS, config.AGENT_TOKEN_MAX_TTL_SECONDS)
-        token, row = auth.issue_token(db, "agent_token", p.user.id, sorted(set(body.scopes)), ttl,
-                                      issued_by=p.token.id)
-        out = {"grant_id": row.id, "agent_token": token, "scopes": sorted(set(body.scopes)),
-               "expires_at": clock.iso(row.expires_at)}
-        if body.with_executor:
-            # 执行器令牌挂在同一授权下（issued_by=授权编号），有效期一致；只能调用 /api/exec，须由执行器程序保管
-            ex_token, ex_row = auth.issue_token(db, "executor_token", p.user.id,
-                                                sorted(auth.EXECUTOR_ALLOWED_SCOPES), ttl, issued_by=row.id)
-            ex_row.expires_at = row.expires_at
-            out.update(executor_token=ex_token, executor_scopes=sorted(auth.EXECUTOR_ALLOWED_SCOPES))
-        audit.log(ctx, "grant_agent_token", detail={"grant_id": row.id, "scopes": body.scopes,
+        out = auth.issue_grant(db, p.user.id, sorted(set(body.scopes)),
+                               auth.grant_ttl(body.ttl_seconds, body.long_lived), p.token.id, body.with_executor)
+        audit.log(ctx, "grant_agent_token", detail={"grant_id": out["grant_id"], "scopes": body.scopes,
                                                     "with_executor": body.with_executor,
                                                     "long_lived": body.long_lived})
         return out
@@ -122,18 +110,27 @@ def revoke_grant(grant_id: str, request: Request, p: Principal = Depends(require
     ctx = make_ctx(request, db, p)
 
     def run():
-        row = db.get(AuthToken, grant_id)
-        if row is None or row.user_id != p.user.id or row.kind != "agent_token":
-            raise LantaiError("RESOURCE_NOT_OWNED", "授权不存在")
-        now = clock.now()
-        row.revoked_at = row.revoked_at or now
-        for ex in db.scalars(select(AuthToken).where(AuthToken.user_id == p.user.id, AuthToken.kind == "executor_token",
-                                                     AuthToken.issued_by == grant_id)):
-            ex.revoked_at = ex.revoked_at or now  # 绑定的执行器令牌一起撤销
+        auth.revoke_grant(db, p.user.id, grant_id)
         audit.log(ctx, "revoke_agent_token", detail={"grant_id": grant_id})
         return {"grant_id": grant_id, "revoked": True}
 
     return ok(request, audit.guarded(ctx, "revoke_agent_token", run))
+
+
+@router.post("/agent-connect/preview")
+def connect_preview(body: ConnectRequestIn, request: Request,
+                    p: Principal = Depends(require("grant", ui_only=True))):
+    """授权页展示用：核对应用与回调地址，只返回登记的应用名与取消时的跳转地址。"""
+    return ok(request, agent_connect.preview(body))
+
+
+@router.post("/agent-connect/approve")
+def connect_approve(body: ConnectApproveIn, request: Request,
+                    p: Principal = Depends(require("grant", ui_only=True)), db: Session = Depends(get_db)):
+    """用户在授权页点“同意”：签发一次性授权码。令牌不经过浏览器，由执行器在后台兑换。"""
+    ctx = make_ctx(request, db, p)
+    return ok(request, audit.guarded(ctx, "agent_connect_approve",
+                                     lambda: agent_connect.approve(ctx, p.user, p.token, body)))
 
 
 @router.get("/operations")

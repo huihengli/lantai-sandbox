@@ -42,6 +42,14 @@ AGENT_TOKEN_TTL_SECONDS = 1800
 AGENT_TOKEN_MAX_TTL_SECONDS = 3600
 AGENT_TOKEN_LONG_TTL_SECONDS = 7 * 24 * 3600  # 长期凭证（用户显式勾选 long_lived）的默认与上限：168 小时
 USER_SESSION_TTL_SECONDS = 1800
+# 一键授权（授权码 + PKCE）：唯一登记的客户端。未配置密钥哈希 = 功能关闭；密钥原文只放执行器环境变量
+CONNECT_CLIENT_ID = "aurix"
+CONNECT_CLIENT_NAME = "Aurix 智能助手"
+CONNECT_CLIENT_SECRET_SHA256 = _env("CONNECT_CLIENT_SECRET_SHA256", "").lower()
+CONNECT_REDIRECT_URI = _env("CONNECT_REDIRECT_URI", "http://127.0.0.1:8200/ui/authorize/callback")
+CONNECT_CODE_TTL_SECONDS = 60
+CONNECT_APPROVE_LIMIT, CONNECT_APPROVE_WINDOW = 20, 600  # 每用户 10 分钟内同意授权次数
+CONNECT_FAIL_LIMIT_IP, CONNECT_FAIL_WINDOW = 20, 300  # 每来源 IP 5 分钟内兑换失败次数
 # 登录防暴破：窗口内同一手机号 / 同一来源 IP 的失败次数上限
 # 通用限频 / 资源上限
 TOKEN_RATE_LIMIT, TOKEN_RATE_WINDOW = 300, 60  # 每令牌每分钟请求数

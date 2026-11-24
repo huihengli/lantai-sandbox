@@ -166,6 +166,23 @@ class AuthToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class AuthCode(Base):
+    """一键授权的一次性授权码：只存哈希，60 秒有效，只能兑换一次。"""
+    __tablename__ = "auth_codes"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    client_id: Mapped[str] = mapped_column(String(40))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    session_id: Mapped[str] = mapped_column(String(32))  # 点“同意”的用户会话，兑换时须仍有效
+    redirect_uri: Mapped[str] = mapped_column(String(200))
+    code_challenge: Mapped[str] = mapped_column(String(64))
+    ttl_seconds: Mapped[int] = mapped_column(Integer)  # 用户选择的授权有效期，自兑换时起算
+    grant_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Blacklist(Base):
     __tablename__ = "blacklist"
     __table_args__ = (UniqueConstraint("account_no", "bank_code"),)

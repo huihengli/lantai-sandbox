@@ -11,15 +11,23 @@ from app.api.common import ok
 from app import clock
 from app.db import get_db
 from app.models import AuthToken
-from app.schemas import OtpIn
-from app.security.auth import Principal, make_ctx, require
-from app.services import audit, operation
+from app.schemas import ConnectTokenIn, OtpIn
+from app.security.auth import Principal, client_info, make_ctx, require
+from app.services import agent_connect, audit, operation
 
 router = APIRouter(prefix="/api/exec", tags=["executor"])
 
 CONFIRM = Depends(require("confirm", executor_only=True))
 OTP = Depends(require("otp", executor_only=True))
 EXECUTOR = Depends(require(executor_only=True))  # 仅认人：有效执行器令牌即可，不额外要求 scope
+
+
+@router.post("/token")
+def connect_token(body: ConnectTokenIn, request: Request, db: Session = Depends(get_db)):
+    """一键授权兑换令牌。与 /ui/login 同理：此时还没有令牌，故不用 require(...)，
+    改由客户端密钥 + 一次性授权码 + PKCE 三者共同认证（见 services/agent_connect.py）。"""
+    ctx = audit.Ctx(db, request.state.request_id, None, "unknown", "exec", **client_info(request))
+    return ok(request, audit.guarded(ctx, "agent_connect_token", lambda: agent_connect.redeem(ctx, body)))
 
 
 @router.get("/me")

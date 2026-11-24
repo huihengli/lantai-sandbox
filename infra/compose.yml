@@ -31,6 +31,8 @@ services:
       APP_ENV: ${APP_ENV:-dev}  # 生产请设 prod：需显式强 ADMIN_KEY / 非默认数据库口令，并关闭 /admin、/docs、OTP 演示取码
       ADMIN_KEY: ${ADMIN_KEY:-dev-admin-key}
       OTP_PEPPER: ${OTP_PEPPER:-}
+      CONNECT_CLIENT_SECRET_SHA256: ${CONNECT_CLIENT_SECRET_SHA256:-}  # 一键授权客户端密钥的 SHA-256；留空 = 关闭
+      CONNECT_REDIRECT_URI: ${CONNECT_REDIRECT_URI:-http://127.0.0.1:8200/ui/authorize/callback}
       TIMEZONE_OFFSET: ${TIMEZONE_OFFSET:-+01:00}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8001}:8001"

@@ -15,6 +15,7 @@ from app.db import SessionLocal, create_tables, schema_problems
 from app.errors import LantaiError
 from app.models import User
 from app.seed.seed_data import reset_database, seed
+from app.services import agent_connect
 
 log = logging.getLogger("lantai")
 
@@ -26,6 +27,8 @@ async def lifespan(_: FastAPI):
     if config.APP_ENV == "prod" and config.ADMIN_ENABLED and (
             config.ADMIN_KEY == "dev-admin-key" or len(config.ADMIN_KEY) < config.ADMIN_KEY_MIN_LENGTH):
         raise RuntimeError(f"APP_ENV=prod 且启用 /admin 时，必须设置至少 {config.ADMIN_KEY_MIN_LENGTH} 位的强随机 ADMIN_KEY")
+    if problem := agent_connect.config_problem():
+        raise RuntimeError(problem)
     create_tables()
     problems = schema_problems()
     if problems:
