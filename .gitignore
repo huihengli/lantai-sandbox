@@ -1,3 +1,4 @@
 /.agents
 docs/
 openapi.json
+infra/.env
